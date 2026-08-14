@@ -140,6 +140,13 @@ jobs:
       - name: Build TypeScript
         run: npx tsc
 
+      - name: Generate Windows icon
+        if: matrix.platform == 'windows'
+        run: |
+          echo "🎨 Generating Windows .ico file..."
+          npx png-to-ico resources/icons/icon-256.png > resources/icons/icon.ico
+          echo "✅ Icon generated successfully"
+
       - name: Package for macOS
         if: matrix.platform == 'macos'
         run: |
