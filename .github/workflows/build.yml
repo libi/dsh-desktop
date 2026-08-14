@@ -150,8 +150,14 @@ jobs:
       - name: Package for macOS
         if: matrix.platform == 'macos'
         run: |
-          # If no signing credentials, skip signing
+          # If no signing credentials, skip signing.
+          # IMPORTANT: unset empty vars so electron-builder doesn't try to resolve them as file paths.
           if [ -z "$MAC_CSC_LINK" ]; then
+            unset MAC_CSC_LINK
+            unset MAC_CSC_KEY_PASSWORD
+            unset APPLE_ID
+            unset APPLE_APP_SPECIFIC_PASSWORD
+            unset APPLE_TEAM_ID
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "⚠️ No MAC_CSC_LINK secret configured, skipping code signing"
           else
@@ -171,8 +177,11 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          # If no signing credentials, skip signing
+          # If no signing credentials, skip signing.
+          # IMPORTANT: unset empty vars so electron-builder doesn't try to resolve them as file paths.
           if [ -z "$WIN_CSC_LINK" ]; then
+            unset WIN_CSC_LINK
+            unset WIN_CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "⚠️ No WIN_CSC_LINK secret configured, skipping code signing"
           else
