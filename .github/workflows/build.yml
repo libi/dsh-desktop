@@ -142,10 +142,7 @@ jobs:
 
       - name: Generate Windows icon
         if: matrix.platform == 'windows'
-        run: |
-          echo "🎨 Generating Windows .ico file..."
-          npx png-to-ico resources/icons/icon-256.png > resources/icons/icon.ico
-          echo "✅ Icon generated successfully"
+        run: node scripts/generate-ico.js
 
       - name: Package for macOS
         if: matrix.platform == 'macos'
