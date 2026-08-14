@@ -150,25 +150,22 @@ jobs:
       - name: Package for macOS
         if: matrix.platform == 'macos'
         run: |
-          # If no signing credentials, skip signing.
-          # IMPORTANT: unset empty vars so electron-builder doesn't try to resolve them as file paths.
-          if [ -z "$MAC_CSC_LINK" ]; then
-            unset MAC_CSC_LINK
-            unset MAC_CSC_KEY_PASSWORD
-            unset APPLE_ID
-            unset APPLE_APP_SPECIFIC_PASSWORD
-            unset APPLE_TEAM_ID
+          # Read signing secrets directly (GitHub Actions substitutes empty string if not set).
+          # Only export CSC_LINK/CSC_KEY_PASSWORD when they have actual values.
+          # NEVER put CSC_LINK/CSC_KEY_PASSWORD in the env: block — electron-builder
+          # will try to resolve empty strings as file paths.
+          MAC_CSC_LINK_VALUE="${{ secrets.MAC_CSC_LINK }}"
+          if [ -n "$MAC_CSC_LINK_VALUE" ]; then
+            export CSC_LINK="$MAC_CSC_LINK_VALUE"
+            export CSC_KEY_PASSWORD="${{ secrets.MAC_CSC_KEY_PASSWORD }}"
+            echo "✅ Code signing configured for macOS"
+          else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "⚠️ No MAC_CSC_LINK secret configured, skipping code signing"
-          else
-            export CSC_LINK="$MAC_CSC_LINK"
-            export CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
           fi
           npx electron-builder --mac --publish never
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -177,22 +174,22 @@ jobs:
         if: matrix.platform == 'windows'
         shell: bash
         run: |
-          # If no signing credentials, skip signing.
-          # IMPORTANT: unset empty vars so electron-builder doesn't try to resolve them as file paths.
-          if [ -z "$WIN_CSC_LINK" ]; then
-            unset WIN_CSC_LINK
-            unset WIN_CSC_KEY_PASSWORD
+          # Read signing secrets directly (GitHub Actions substitutes empty string if not set).
+          # Only export CSC_LINK/CSC_KEY_PASSWORD when they have actual values.
+          # NEVER put CSC_LINK/CSC_KEY_PASSWORD in the env: block — electron-builder
+          # will try to resolve empty strings as file paths.
+          WIN_CSC_LINK_VALUE="${{ secrets.WIN_CSC_LINK }}"
+          if [ -n "$WIN_CSC_LINK_VALUE" ]; then
+            export CSC_LINK="$WIN_CSC_LINK_VALUE"
+            export CSC_KEY_PASSWORD="${{ secrets.WIN_CSC_KEY_PASSWORD }}"
+            echo "✅ Code signing configured for Windows"
+          else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "⚠️ No WIN_CSC_LINK secret configured, skipping code signing"
-          else
-            export CSC_LINK="$WIN_CSC_LINK"
-            export CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD"
           fi
           npx electron-builder --win --publish never
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
       - name: Package for Linux
         if: matrix.platform == 'linux'
