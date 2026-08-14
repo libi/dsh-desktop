@@ -2,7 +2,7 @@
  * 生成 Windows .ico 文件
  * 将 PNG 转换为正确的 ICO 格式（包含多个尺寸）
  */
-const pngToIco = require('png-to-ico');
+const pngToIco = require('png-to-ico').default;
 const fs = require('fs');
 const path = require('path');
 
@@ -11,8 +11,8 @@ const ICONS_DIR = path.join(__dirname, '..', 'resources', 'icons');
 async function generateIco() {
   console.log('🎨 生成 Windows .ico 文件...\n');
 
-  // ICO 格式包含多个尺寸：16x16, 32x32, 48x48, 256x256
-  const sizes = ['16', '32', '48', '64', '128', '256'];
+  // ICO 格式包含多个尺寸：16x16, 32x32, 48x48, 64x64, 128x128, 256x256
+  const sizes = ['16', '32', '64', '128', '256'];
   const pngPaths = [];
 
   for (const size of sizes) {
@@ -31,7 +31,7 @@ async function generateIco() {
   }
 
   console.log(`\n📦 正在生成 ICO 文件（包含 ${pngPaths.length} 个尺寸）...`);
-  
+
   try {
     const ico = await pngToIco(pngPaths);
     const icoPath = path.join(ICONS_DIR, 'icon.ico');

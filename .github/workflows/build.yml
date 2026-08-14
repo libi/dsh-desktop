@@ -140,10 +140,6 @@ jobs:
       - name: Build TypeScript
         run: npx tsc
 
-      - name: Generate Windows icon
-        if: matrix.platform == 'windows'
-        run: node scripts/generate-ico.js
-
       - name: Package for macOS
         if: matrix.platform == 'macos'
         run: |
