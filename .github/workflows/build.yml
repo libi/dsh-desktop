@@ -93,6 +93,7 @@ jobs:
     if: needs.check-upstream.outputs.should_build == 'true'
 
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-latest
@@ -141,22 +142,41 @@ jobs:
 
       - name: Package for macOS
         if: matrix.platform == 'macos'
-        run: npx electron-builder --mac --publish never
+        run: |
+          # If no signing credentials, skip signing
+          if [ -z "$MAC_CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "⚠️ No MAC_CSC_LINK secret configured, skipping code signing"
+          else
+            export CSC_LINK="$MAC_CSC_LINK"
+            export CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
+          fi
+          npx electron-builder --mac --publish never
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
       - name: Package for Windows
         if: matrix.platform == 'windows'
-        run: npx electron-builder --win --publish never
+        shell: bash
+        run: |
+          # If no signing credentials, skip signing
+          if [ -z "$WIN_CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "⚠️ No WIN_CSC_LINK secret configured, skipping code signing"
+          else
+            export CSC_LINK="$WIN_CSC_LINK"
+            export CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD"
+          fi
+          npx electron-builder --win --publish never
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
       - name: Package for Linux
         if: matrix.platform == 'linux'
