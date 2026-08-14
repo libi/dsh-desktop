@@ -30,7 +30,6 @@ on:
           - all
           - macos
           - windows
-          - linux
 
   # Triggered when upstream DSH publishes new version
   repository_dispatch:
@@ -100,8 +99,6 @@ jobs:
             platform: macos
           - os: windows-latest
             platform: windows
-          - os: ubuntu-latest
-            platform: linux
 
     runs-on: ${{ matrix.os }}
 
@@ -184,12 +181,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
 
-      - name: Package for Linux
-        if: matrix.platform == 'linux'
-        run: npx electron-builder --linux --publish never
-        env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -197,9 +188,6 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.exe
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.rpm
             dist/*.yml
             dist/*.yaml
           if-no-files-found: warn
@@ -224,7 +212,7 @@ jobs:
           path: artifacts
 
       - name: List artifacts
-        run: find artifacts -type f -name "*.dmg" -o -name "*.exe" -o -name "*.AppImage" -o -name "*.deb"
+        run: find artifacts -type f \( -name "*.dmg" -o -name "*.exe" \)
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -241,21 +229,16 @@ jobs:
             ### Downloads
             - **macOS** (Universal): `.dmg` — Intel & Apple Silicon
             - **Windows** (x64): `.exe` — NSIS installer
-            - **Linux** (x64): `.AppImage` (portable) or `.deb` (Debian/Ubuntu)
 
             ### Installation
             - **macOS**: Open the `.dmg` and drag to Applications
             - **Windows**: Run the `.exe` installer
-            - **Linux**: Run the `.AppImage` directly, or install the `.deb`
 
             ---
             Built with ❤️ by GitHub Actions
           files: |
             artifacts/**/*.dmg
             artifacts/**/*.exe
-            artifacts/**/*.AppImage
-            artifacts/**/*.deb
-            artifacts/**/*.rpm
           draft: false
           prerelease: false
         env:
