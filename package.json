@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"tsc -w\" \"npm run copy-html\" \"electron . --no-sandbox\"",
     "build": "tsc && npm run copy-html",
-    "copy-html": "mkdir -p dist/renderer && cp src/renderer/*.html dist/renderer/",
+    "copy-html": "node -e \"require('fs').mkdirSync('dist/renderer',{recursive:true});require('fs').readdirSync('src/renderer').filter(f=>f.endsWith('.html')).forEach(f=>require('fs').copyFileSync('src/renderer/'+f,'dist/renderer/'+f))\"",
     "bundle-dsh": "node scripts/bundle-dsh.js",
     "package": "npm run build && electron-builder",
     "release": "npm run build && npm run bundle-dsh && electron-builder --publish always",
