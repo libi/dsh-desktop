@@ -8,7 +8,7 @@
     "build": "tsc && npm run copy-html",
     "copy-html": "mkdir -p dist/renderer && cp src/renderer/*.html dist/renderer/",
     "bundle-dsh": "node scripts/bundle-dsh.js",
-    "package": "electron-builder",
+    "package": "npm run build && electron-builder",
     "release": "npm run build && npm run bundle-dsh && electron-builder --publish always",
     "resolve-version": "node scripts/resolve-dsh-version.js",
     "clean": "rm -rf dist node_modules/.cache"
