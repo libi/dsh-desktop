@@ -134,8 +134,8 @@ jobs:
       - name: Bundle DSH dependencies
         run: node scripts/bundle-dsh.js
 
-      - name: Build TypeScript
-        run: npx tsc
+      - name: Build TypeScript and copy assets
+        run: npm run build
 
       - name: Package for macOS
         if: matrix.platform == 'macos'
