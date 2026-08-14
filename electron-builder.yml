@@ -12,19 +12,23 @@ directories:
 
 # Files to include in the app
 files:
-  - "dist/**/*"
-  - "!dist/mac/**"
-  - "!dist/mac-arm64/**"
-  - "!dist/win/**"
-  - "!dist/win-arm64/**"
-  - "!dist/linux/**"
-  - "!dist/linux-arm64/**"
-  - "!dist/*.dmg"
-  - "!dist/*.zip"
-  - "!dist/*.exe"
-  - "!dist/*.AppImage"
-  - "!dist/*.deb"
-  - "!dist/*.rpm"
+  # Explicitly include dist/ contents (bypasses .gitignore which has dist/)
+  - from: "dist"
+    to: "dist"
+    filter:
+      - "**/*"
+      - "!mac/**"
+      - "!mac-arm64/**"
+      - "!win/**"
+      - "!win-arm64/**"
+      - "!linux/**"
+      - "!linux-arm64/**"
+      - "!*.dmg"
+      - "!*.zip"
+      - "!*.exe"
+      - "!*.AppImage"
+      - "!*.deb"
+      - "!*.rpm"
   - "node_modules/**/*"
   - "package.json"
   # Exclude build tools (not needed at runtime)
