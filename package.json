@@ -1,0 +1,38 @@
+{
+  "name": "dsh-desktop",
+  "version": "0.1.0-rc.6",
+  "description": "Desktop client for DeepSeek Harness - double-click to launch AI agent workspace",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "dev": "concurrently \"tsc -w\" \"npm run copy-html\" \"electron . --no-sandbox\"",
+    "build": "tsc && npm run copy-html",
+    "copy-html": "mkdir -p dist/renderer && cp src/renderer/*.html dist/renderer/",
+    "bundle-dsh": "node scripts/bundle-dsh.js",
+    "package": "electron-builder",
+    "release": "npm run build && npm run bundle-dsh && electron-builder --publish always",
+    "resolve-version": "node scripts/resolve-dsh-version.js",
+    "clean": "rm -rf dist node_modules/.cache"
+  },
+  "keywords": [
+    "deepseek",
+    "ai",
+    "agent",
+    "electron",
+    "desktop"
+  ],
+  "author": "DeepSeek AI",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "concurrently": "^8.2.2",
+    "electron": "^32.0.0",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.5.4"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "^0.1.0-rc.6",
+    "@deepseek-ai/dsh-web-app": "^0.1.0-rc.6",
+    "electron-updater": "^6.2.1",
+    "semver": "^7.6.3"
+  }
+}

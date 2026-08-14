@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+out/
+.dsh-source/
+
+# DSH build artifacts
+.dsh-version.json
+.last-built-version
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+
+# Electron builder
+dist/
+
+# Environment
+.env
+.env.local
+
+# Temporary
+*.tmp
+.cache/

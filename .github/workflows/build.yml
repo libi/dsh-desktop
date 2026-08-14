@@ -1,0 +1,236 @@
+name: Build & Release DSH Desktop
+
+on:
+  # Manual trigger with version selection
+  workflow_dispatch:
+    inputs:
+      version_strategy:
+        description: 'DSH version strategy'
+        required: true
+        type: choice
+        options:
+          - latest
+          - next
+          - pin
+          - branch
+      dsh_version:
+        description: 'DSH version (for pin strategy, e.g. 0.1.0-rc.6)'
+        required: false
+        type: string
+      branch:
+        description: 'GitHub branch (for branch strategy, e.g. main)'
+        required: false
+        type: string
+        default: main
+      platforms:
+        description: 'Target platforms'
+        required: true
+        type: choice
+        options:
+          - all
+          - macos
+          - windows
+          - linux
+
+  # Triggered when upstream DSH publishes new version
+  repository_dispatch:
+    types: [dsh-updated]
+
+  # Scheduled check for upstream updates (daily at 8:00 UTC)
+  schedule:
+    - cron: '0 8 * * *'
+
+  # Also trigger on push to main (for testing)
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'electron-builder.yml'
+
+jobs:
+  # ── Step 1: Check upstream for new versions ──
+  check-upstream:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      latest_version: ${{ steps.check.outputs.latest_version }}
+      strategy: ${{ steps.check.outputs.strategy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - id: check
+        run: |
+          STRATEGY="${{ github.event.inputs.version_strategy || 'latest' }}"
+          echo "strategy=$STRATEGY" >> $GITHUB_OUTPUT
+
+          if [ "$STRATEGY" = "latest" ] || [ "$STRATEGY" = "next" ]; then
+            LATEST=$(npm view @deepseek-ai/dsh dist-tags --json | jq -r ".$STRATEGY")
+            LAST_BUILT=$(cat .last-built-version 2>/dev/null || echo "none")
+
+            echo "latest_version=$LATEST" >> $GITHUB_OUTPUT
+
+            if [ "$LATEST" != "$LAST_BUILT" ]; then
+              echo "🆕 New version detected: $LAST_BUILT → $LATEST"
+              echo "should_build=true" >> $GITHUB_OUTPUT
+            else
+              echo "✅ Already built for $LATEST, skipping"
+              echo "should_build=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "should_build=true" >> $GITHUB_OUTPUT
+            echo "latest_version=custom" >> $GITHUB_OUTPUT
+          fi
+
+  # ── Step 2: Build for each platform ──
+  build:
+    needs: check-upstream
+    if: needs.check-upstream.outputs.should_build == 'true'
+
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-latest
+            platform: linux
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve DSH version
+        env:
+          VERSION_STRATEGY: ${{ needs.check-upstream.outputs.strategy }}
+          DSH_VERSION: ${{ github.event.inputs.dsh_version || '' }}
+          BRANCH: ${{ github.event.inputs.branch || 'main' }}
+        run: |
+          # Update build config with CI parameters
+          node -e "
+            const fs = require('fs');
+            const c = JSON.parse(fs.readFileSync('build.config.json','utf8'));
+            c.versionStrategy = process.env.VERSION_STRATEGY;
+            if (process.env.DSH_VERSION) c.dshVersion = process.env.DSH_VERSION;
+            if (process.env.BRANCH) c.branch = process.env.BRANCH;
+            fs.writeFileSync('build.config.json', JSON.stringify(c, null, 2));
+          "
+          node scripts/resolve-dsh-version.js
+          cat .dsh-version.json
+
+      - name: Bundle DSH dependencies
+        run: node scripts/bundle-dsh.js
+
+      - name: Build TypeScript
+        run: npx tsc
+
+      - name: Package for macOS
+        if: matrix.platform == 'macos'
+        run: npx electron-builder --mac --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Package for Windows
+        if: matrix.platform == 'windows'
+        run: npx electron-builder --win --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      - name: Package for Linux
+        if: matrix.platform == 'linux'
+        run: npx electron-builder --linux --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-desktop-${{ matrix.platform }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.yml
+            dist/*.yaml
+          if-no-files-found: warn
+
+      - name: Record built version
+        if: matrix.platform == 'macos'
+        run: |
+          echo "${{ needs.check-upstream.outputs.latest_version }}" > .last-built-version
+
+  # ── Step 3: Create GitHub Release ──
+  release:
+    needs: [check-upstream, build]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List artifacts
+        run: find artifacts -type f -name "*.dmg" -o -name "*.exe" -o -name "*.AppImage" -o -name "*.deb"
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ github.run_number }}
+          name: DSH Desktop Build ${{ github.run_number }}
+          body: |
+            ## DeepSeek Harness Desktop
+
+            **Bundled DSH Version:** ${{ needs.check-upstream.outputs.latest_version }}
+            **Build Time:** ${{ github.event.repository.updated_at }}
+            **Build Strategy:** ${{ needs.check-upstream.outputs.strategy }}
+
+            ### Downloads
+            - **macOS** (Universal): `.dmg` — Intel & Apple Silicon
+            - **Windows** (x64): `.exe` — NSIS installer
+            - **Linux** (x64): `.AppImage` (portable) or `.deb` (Debian/Ubuntu)
+
+            ### Installation
+            - **macOS**: Open the `.dmg` and drag to Applications
+            - **Windows**: Run the `.exe` installer
+            - **Linux**: Run the `.AppImage` directly, or install the `.deb`
+
+            ---
+            Built with ❤️ by GitHub Actions
+          files: |
+            artifacts/**/*.dmg
+            artifacts/**/*.exe
+            artifacts/**/*.AppImage
+            artifacts/**/*.deb
+            artifacts/**/*.rpm
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

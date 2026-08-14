@@ -1,0 +1,150 @@
+# DSH Desktop - Electron Builder Configuration
+# https://www.electron.build/configuration/configuration
+
+appId: com.deepseek-ai.dsh-desktop
+productName: DeepSeek Harness
+copyright: Copyright © 2025 DeepSeek AI
+
+# Directory configuration
+directories:
+  output: dist
+  buildResources: resources
+
+# Files to include in the app
+files:
+  - "dist/**/*"
+  - "!dist/mac/**"
+  - "!dist/mac-arm64/**"
+  - "!dist/win/**"
+  - "!dist/win-arm64/**"
+  - "!dist/linux/**"
+  - "!dist/linux-arm64/**"
+  - "!dist/*.dmg"
+  - "!dist/*.zip"
+  - "!dist/*.exe"
+  - "!dist/*.AppImage"
+  - "!dist/*.deb"
+  - "!dist/*.rpm"
+  - "node_modules/**/*"
+  - "package.json"
+  # Exclude build tools (not needed at runtime)
+  - "!node_modules/app-builder-bin/**"
+  - "!node_modules/app-builder-lib/**"
+  - "!node_modules/7zip-bin/**"
+  - "!node_modules/dmg-builder/**"
+  - "!node_modules/electron-builder/**"
+  - "!node_modules/builder-util/**"
+  # Exclude development dependencies
+  - "!node_modules/typescript/**"
+  - "!node_modules/@types/**"
+  - "!node_modules/eslint/**"
+  - "!node_modules/jest/**"
+  - "!node_modules/mocha/**"
+  - "!node_modules/chai/**"
+  - "!node_modules/sinon/**"
+  - "!node_modules/nyc/**"
+  - "!node_modules/coverage/**"
+  # Exclude unnecessary files
+  - "!node_modules/**/{test,tests,__tests__,.test.js,.spec.js}/**"
+  - "!node_modules/**/*.map"
+  - "!node_modules/**/README*"
+  - "!node_modules/**/CHANGELOG*"
+  - "!node_modules/**/HISTORY*"
+  - "!node_modules/**/*.ts"
+  - "!node_modules/**/*.tsx"
+  - "!node_modules/**/*.md"
+  - "!node_modules/.cache/**"
+  - "!node_modules/.bin/**"
+  - "!**/.git/**"
+  - "!src/**"
+  - "!scripts/**"
+  - "!build.config.json"
+  - "!.dsh-source/**"
+
+# ASAR packaging (compress and protect source code)
+asar: true
+asarUnpack:
+  # Native addons must be unpacked
+  - "node_modules/**/*.node"
+  # Executable binaries must be unpacked
+  - "node_modules/**/bin/*"
+  # DSH needs entire package unpacked (reads package.json and other files)
+  - "node_modules/@deepseek-ai/dsh/**"
+
+# ── macOS Configuration ──
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - x64      # Intel Macs only (ARM64 download is blocked by network)
+        # - arm64    # Apple Silicon (M1/M2/M3) - temporarily disabled
+  icon: resources/icons/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  notarize: true
+  darkModeSupport: true
+
+# macOS DMG configuration
+dmg:
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# ── Windows Configuration ──
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icons/icon.ico
+  publisherName: DeepSeek AI
+  verifyUpdateCodeSignature: false
+
+# Windows NSIS installer configuration
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DeepSeek Harness
+  installerIcon: resources/icons/icon.ico
+  uninstallerIcon: resources/icons/icon.ico
+  installerHeaderIcon: resources/icons/icon.ico
+
+# ── Linux Configuration ──
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+    - target: rpm
+      arch:
+        - x64
+  icon: resources/icons/icon.png
+  category: Development
+  maintainer: DeepSeek AI
+  vendor: DeepSeek AI
+  synopsis: AI Agent Workspace
+  description: Desktop client for DeepSeek Harness - double-click to launch your AI agent workspace
+
+# ── Publishing Configuration ──
+publish:
+  provider: github
+  owner: deepseek-ai
+  repo: dsh-desktop
+  releaseType: release
+  vPrefixedTagName: true
+
+# ── Code Signing (set via environment variables) ──
+# macOS: CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD
+# Windows: CSC_LINK, CSC_KEY_PASSWORD

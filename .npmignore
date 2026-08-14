@@ -1,0 +1,26 @@
+# Source (compiled to dist/)
+src/
+
+# Scripts (not needed in published package)
+scripts/
+
+# Build config
+build.config.json
+
+# DSH build artifacts
+.dsh-source/
+.dsh-version.json
+.last-built-version
+
+# Development
+.github/
+*.md
+!README.md
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
