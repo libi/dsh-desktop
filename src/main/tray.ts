@@ -5,7 +5,7 @@
  * The app minimizes to tray when the main window is closed.
  */
 
-import { Tray, Menu, nativeImage, BrowserWindow, shell } from 'electron';
+import { app, Tray, Menu, nativeImage, BrowserWindow, shell } from 'electron';
 import * as path from 'path';
 import { DSHService } from './dsh-service';
 import { APP_NAME } from '../shared/constants';
@@ -21,7 +21,9 @@ function getTrayIconPath(state: 'running' | 'error' | 'stopped'): string {
 
   // Try platform-specific icons first, fall back to generic
   const platform = process.platform;
-  const resourcesPath = path.join(__dirname, '..', '..', 'resources', 'icons');
+  const resourcesPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'icons')
+    : path.join(__dirname, '..', '..', 'resources', 'icons');
 
   if (platform === 'darwin') {
     // macOS uses template icons (monochrome)

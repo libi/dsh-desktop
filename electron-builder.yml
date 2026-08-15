@@ -7,7 +7,9 @@ copyright: Copyright © 2025 DeepSeek AI
 
 # Directory configuration
 directories:
-  output: dist
+  # Keep installer output separate from the TypeScript build directory.
+  # Otherwise a second package run can recursively include dist/win-unpacked.
+  output: out
   buildResources: resources
 
 # Files to include in the app
@@ -16,19 +18,10 @@ files:
   - from: "dist"
     to: "dist"
     filter:
-      - "**/*"
-      - "!mac/**"
-      - "!mac-arm64/**"
-      - "!win/**"
-      - "!win-arm64/**"
-      - "!linux/**"
-      - "!linux-arm64/**"
-      - "!*.dmg"
-      - "!*.zip"
-      - "!*.exe"
-      - "!*.AppImage"
-      - "!*.deb"
-      - "!*.rpm"
+      - "main/**/*.js"
+      - "preload/**/*.js"
+      - "renderer/**/*.html"
+      - "shared/**/*.js"
   - "node_modules/**/*"
   - "package.json"
   # Exclude build tools (not needed at runtime)
@@ -56,7 +49,8 @@ files:
   - "!node_modules/**/HISTORY*"
   - "!node_modules/**/*.ts"
   - "!node_modules/**/*.tsx"
-  - "!node_modules/**/*.md"
+  # Do not exclude every Markdown file: DSH ships runtime SKILL.md files and
+  # package-owned skill bodies (for example assets/dsh-badge.md).
   - "!node_modules/.cache/**"
   - "!node_modules/.bin/**"
   - "!**/.git/**"
@@ -68,12 +62,17 @@ files:
 # ASAR packaging (compress and protect source code)
 asar: true
 asarUnpack:
-  # Native addons must be unpacked
-  - "node_modules/**/*.node"
-  # Executable binaries must be unpacked
-  - "node_modules/**/bin/*"
-  # DSH needs entire package unpacked (reads package.json and other files)
-  - "node_modules/@deepseek-ai/dsh/**"
+  # DSH runs in a child Node process. Keep the complete runtime dependency
+  # tree on the real filesystem so package manifests, web assets, skills,
+  # worker entries and native addons are all resolvable outside app.asar.
+  - "node_modules/**/*"
+
+# Runtime tray icons are read from process.resourcesPath, not app.asar.
+extraResources:
+  - from: "resources/icons"
+    to: "icons"
+    filter:
+      - "tray-*.png"
 
 # ── macOS Configuration ──
 mac:

@@ -43,9 +43,11 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/build.yml'
       - 'src/**'
       - 'scripts/**'
       - 'package.json'
+      - 'package-lock.json'
       - 'electron-builder.yml'
 
 jobs:
@@ -66,6 +68,7 @@ jobs:
       - id: check
         run: |
           STRATEGY="${{ github.event.inputs.version_strategy || 'latest' }}"
+          EVENT_NAME="${{ github.event_name }}"
           echo "strategy=$STRATEGY" >> $GITHUB_OUTPUT
 
           if [ "$STRATEGY" = "latest" ] || [ "$STRATEGY" = "next" ]; then
@@ -74,7 +77,12 @@ jobs:
 
             echo "latest_version=$LATEST" >> $GITHUB_OUTPUT
 
-            if [ "$LATEST" != "$LAST_BUILT" ]; then
+            # Desktop code and packaging changes must build even when the
+            # upstream DSH version is unchanged. Only scheduled polling skips
+            # a version that has already been built.
+            if [ "$EVENT_NAME" != "schedule" ]; then
+              echo "should_build=true" >> $GITHUB_OUTPUT
+            elif [ "$LATEST" != "$LAST_BUILT" ]; then
               echo "🆕 New version detected: $LAST_BUILT → $LATEST"
               echo "should_build=true" >> $GITHUB_OUTPUT
             else
@@ -181,15 +189,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
 
+      - name: Smoke test packaged DSH service
+        if: matrix.platform == 'windows'
+        run: node scripts/smoke-test-packaged-dsh.js
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dsh-desktop-${{ matrix.platform }}
           path: |
-            dist/*.dmg
-            dist/*.exe
-            dist/*.yml
-            dist/*.yaml
+            out/*.dmg
+            out/*.exe
+            out/*.yml
+            out/*.yaml
           if-no-files-found: warn
 
       - name: Record built version

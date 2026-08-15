@@ -11,6 +11,7 @@
 import { spawn, ChildProcess } from 'child_process';
 import { app } from 'electron';
 import { EventEmitter } from 'events';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as net from 'net';
 import * as http from 'http';
@@ -103,78 +104,39 @@ export class DSHService extends EventEmitter {
   }
 
   /**
-   * Find the real Node.js binary path.
-   *
-   * In Electron, `process.execPath` points to the Electron binary (e.g.
-   * `.../Electron.app/Contents/MacOS/Electron`), NOT Node.js. We cannot
-   * use it to run a plain Node.js script like DSH's bin.js.
-   *
-   * Strategy:
-   *   1. If the DSH_NODE_PATH env var is set, use it.
-   *   2. Try `which node` (works on macOS/Linux).
-   *   3. Try `where node` (works on Windows).
-   *   4. Check common installation paths.
-   *   5. Fall back to just 'node' and hope it's in PATH at runtime.
+   * Verify package-owned files before spawning the backend. This produces a
+   * useful packaging error immediately instead of a later module-resolution
+   * or HTTP 404 failure.
    */
-  private findNodeBinary(): string {
-    const { execSync } = require('child_process') as typeof import('child_process');
-    const fs = require('fs') as typeof import('fs');
+  private verifyRuntimeResources(dshBin: string, nodeModulesPath: string): void {
+    const requiredFiles = [
+      ['DSH entry point', dshBin],
+      [
+        'DSH web application manifest',
+        path.join(nodeModulesPath, '@deepseek-ai', 'dsh-web-app', 'package.json'),
+      ],
+      [
+        'DSH web frontend',
+        path.join(nodeModulesPath, '@deepseek-ai', 'dsh-web-frontend', 'dist', 'index.html'),
+      ],
+      [
+        'DSH built-in skill',
+        path.join(
+          nodeModulesPath,
+          '@deepseek-ai',
+          'dsh-skill-badge',
+          'assets',
+          'dsh-badge.md',
+        ),
+      ],
+    ] as const;
 
-    // 1. Explicit env override
-    if (process.env.DSH_NODE_PATH && fs.existsSync(process.env.DSH_NODE_PATH)) {
-      this.appendLog('info', `Using DSH_NODE_PATH: ${process.env.DSH_NODE_PATH}`);
-      return process.env.DSH_NODE_PATH;
+    // Every path must exist in both development and packaged layouts.
+    const missing = requiredFiles.filter(([, file]) => !fs.existsSync(file));
+    if (missing.length > 0) {
+      const details = missing.map(([label, file]) => `- ${label}: ${file}`).join('\n');
+      throw new Error(`Packaged DSH resources are missing:\n${details}`);
     }
-
-    // 2. `which node` (macOS / Linux)
-    try {
-      const result = execSync('which node', { encoding: 'utf8', timeout: 5000 }).trim();
-      if (result && fs.existsSync(result)) {
-        this.appendLog('info', `Found node via which: ${result}`);
-        return result;
-      }
-    } catch { /* not found */ }
-
-    // 3. `where node` (Windows)
-    try {
-      const result = execSync('where node', { encoding: 'utf8', timeout: 5000 }).trim();
-      if (result) {
-        const firstLine = result.split('\n')[0].trim();
-        if (firstLine && fs.existsSync(firstLine)) {
-          this.appendLog('info', `Found node via where: ${firstLine}`);
-          return firstLine;
-        }
-      }
-    } catch { /* not found */ }
-
-    // 4. Common installation paths
-    const commonPaths = [
-      '/usr/local/bin/node',
-      '/opt/homebrew/bin/node',
-      '/usr/bin/node',
-      // NVM
-      path.join(process.env.HOME || '', '.nvm', 'current', 'bin', 'node'),
-      // fnm
-      path.join(process.env.HOME || '', '.fnm', 'current', 'bin', 'node'),
-      // Volta
-      path.join(process.env.HOME || '', '.volta', 'bin', 'node'),
-      // n (tj/n)
-      path.join(process.env.HOME || '', 'n', 'bin', 'node'),
-      // Windows common
-      'C:\\Program Files\\nodejs\\node.exe',
-      path.join(process.env.APPDATA || '', 'nvm', 'current', 'node.exe'),
-    ];
-
-    for (const p of commonPaths) {
-      if (p && fs.existsSync(p)) {
-        this.appendLog('info', `Found node at common path: ${p}`);
-        return p;
-      }
-    }
-
-    // 5. Fallback — hope 'node' is resolvable at spawn time
-    this.appendLog('warn', 'Could not find node binary, falling back to "node"');
-    return 'node';
   }
 
   /**
@@ -185,7 +147,6 @@ export class DSHService extends EventEmitter {
     const homeDir = process.env.HOME || process.env.USERPROFILE || app.getPath('home');
     const dshHome = path.join(homeDir, '.dsh-desktop');
     
-    const fs = require('fs') as typeof import('fs');
     try {
       fs.mkdirSync(dshHome, { recursive: true });
       this.appendLog('info', `Using DSH_HOME: ${dshHome}`);
@@ -227,11 +188,10 @@ export class DSHService extends EventEmitter {
       const dshBin = this.getDSHBinPath();
       const dshHome = this.getDSHHome();
 
-      // Prepare environment variables
-      // Derive the npx cache node_modules path from the DSH bin location
-      // dshBin = <npx-cache>/node_modules/@deepseek-ai/dsh/lib/bin.js
-      // We need <npx-cache>/node_modules for ESM module resolution
+      // dshBin = <app>/node_modules/@deepseek-ai/dsh/lib/bin.js
+      // Keep <app>/node_modules authoritative for profiles and ESM imports.
       const dshNodeModules = path.resolve(dshBin, '..', '..', '..', '..');
+      this.verifyRuntimeResources(dshBin, dshNodeModules);
       const existingNodePath = process.env.NODE_PATH || '';
       const fullNodePath = existingNodePath ? `${dshNodeModules}${path.delimiter}${existingNodePath}` : dshNodeModules;
       
@@ -240,6 +200,9 @@ export class DSHService extends EventEmitter {
         DSH_HOME: dshHome,
         NODE_PATH: fullNodePath,
         NODE_ENV: 'production',
+        // Reuse Electron's bundled Node runtime. This keeps the desktop app
+        // self-contained and matches the ABI used to rebuild native addons.
+        ELECTRON_RUN_AS_NODE: '1',
       };
 
       this.appendLog('info', `Starting DSH service (preferred port: ${preferredPort})...`);
@@ -248,13 +211,15 @@ export class DSHService extends EventEmitter {
 
       // Use spawn instead of fork to have more control
       // Pass --port 0 to let DSH/OS pick an available port
-      const nodePath = this.findNodeBinary();
-      this.appendLog('info', `Using node binary: ${nodePath}`);
-      this.process = spawn(nodePath, [
+      const nodePath = process.execPath;
+      const spawnArgs = [
+        '--expose-internals', // Required by @deepseek-ai/cordis-plugin-hmr
         dshBin,
         'web',
         '--port', '0', // Let OS assign a free port
-      ], {
+      ];
+      this.appendLog('info', `Using bundled Node runtime: ${nodePath}`);
+      this.process = spawn(nodePath, spawnArgs, {
         env,
         cwd: app.getPath('home'),
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -290,14 +255,14 @@ export class DSHService extends EventEmitter {
       // Handle process exit
       this.process.on('exit', (code, signal) => {
         console.error(`[DSH Service] Process exited immediately! code=${code}, signal=${signal}`);
-        console.error(`[DSH Service] Spawn args:`, [dshBin, 'web', '--port', '0']);
+        console.error(`[DSH Service] Spawn args:`, spawnArgs);
         console.error(`[DSH Service] CWD:`, app.getPath('home'));
         console.error(`[DSH Service] Node path:`, nodePath);
         console.error(`[DSH Service] Collected stdout:`, this.logs.slice(-20).join('\n'));
         console.error(`[DSH Service] Collected stderr:`, this.errorLogs.slice(-20).join('\n'));
         
         this.appendLog('info', `DSH process exited (code: ${code}, signal: ${signal})`);
-        this.appendLog('info', `Process spawn args: ${JSON.stringify([dshBin, 'web', '--port', '0'])}`);
+        this.appendLog('info', `Process spawn args: ${JSON.stringify(spawnArgs)}`);
         this.appendLog('info', `Process spawn cwd: ${app.getPath('home')}`);
         this.state = 'stopped';
         this.emit('state-change', this.state);
